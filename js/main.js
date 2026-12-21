@@ -104,7 +104,10 @@ function initMobileDrawer() {
   drawer.querySelectorAll("a").forEach(function (a) {
     a.addEventListener("click", closeDrawer);
   });
-  var desktopMq = window.matchMedia("(min-width: 1041px)");
+  // Must match the CSS drawer breakpoint in style.css (@media (max-width:820px)
+  // hides nav.main-nav + .site-header .nav-controls and shows .nav-toggle).
+  // 821px = first width where the desktop nav is visible and the drawer is hidden.
+  var desktopMq = window.matchMedia("(min-width: 821px)");
   desktopMq.addEventListener("change", function (e) {
     if (e.matches && isOpen()) closeDrawer();
   });
@@ -243,8 +246,48 @@ function initSiteSearch() {
   // narrows the dataset, and whatever the visitor types after that searches
   // only inside that narrowed set. Removing the chip (the X) is the only
   // way back out, same as a filter tag in any faceted-search UI.
+  // --- Hero A pills: the homepage hero shows category buttons whose click
+  // both locks the same category filter as the chip and recolors the hero's
+  // accent line + search focus ring via a single --hero-accent property set on
+  // the .hero element. The pills are pure state mirrors of activeCategory:
+  // setActiveCategory()/clearActiveCategory() below call syncHeroPills(), and
+  // the pill click handler funnels back through those same two functions, so
+  // there is exactly one source of truth (the chip state) and both UIs can
+  // never disagree about which category is locked.
+  var hero = document.querySelector(".hero");
+  var heroPills = document.querySelectorAll(".hero-pill");
+  function syncHeroPills() {
+    var lockedId = activeCategory ? activeCategory.id : "all";
+    heroPills.forEach(function (pill) {
+      var on = pill.getAttribute("data-hero-cat") === lockedId;
+      pill.classList.toggle("active", on);
+      pill.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    // Recolor the hero itself. "All" (or no category) drops back to the
+    // amber default by removing the property, so the CSS fallbacks take over.
+    if (hero) {
+      if (activeCategory) hero.style.setProperty("--hero-accent", activeCategory.accent);
+      else hero.style.removeProperty("--hero-accent");
+    }
+  }
+  heroPills.forEach(function (pill) {
+    pill.addEventListener("click", function () {
+      var catId = pill.getAttribute("data-hero-cat");
+      if (catId === "all") {
+        clearActiveCategory();
+      } else {
+        var cat = categories.filter(function (c) { return c.id === catId; })[0];
+        if (!cat) return;
+        setActiveCategory(cat);
+      }
+      // The pill click IS the whole interaction -- no dropdown re-render,
+      // the color change and locked state are the feedback.
+    });
+  });
+
   function setActiveCategory(cat) {
     activeCategory = cat;
+    syncHeroPills();
     if (!chip) return;
     chipLabel.textContent = cat.label;
     chip.style.setProperty("--chip-accent", cat.accent);
@@ -254,6 +297,7 @@ function initSiteSearch() {
   }
   function clearActiveCategory() {
     activeCategory = null;
+    syncHeroPills();
     if (!chip) return;
     chip.hidden = true;
     input.placeholder = window.WB_SEARCH_PLACEHOLDER_DEFAULT || input.placeholder;
