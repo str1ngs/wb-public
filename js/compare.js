@@ -276,10 +276,12 @@
       '<div class="card-content">' +
       '<a href="' + window.WB_ROOT + p.url + '" class="card-photo-link"><div class="' + imgWrapClass + '">' + img + '</div></a>' +
       '<div class="compare-head-title-block">' +
-      '<span class="brand">' + p.brand + '</span><h3>' + p.model + '</h3>' +
+      '<span class="brand">' + p.brand + '</span><h2>' + p.model + '</h2>' +
       badgeHtml(isWinner) +
       '</div>' +
-      '<div class="card-rubric-block">' + rubricBars(p) + rubricTotalLine(p) + '</div>' +
+      '<div class="cmp-score"><span><strong>' + p.overall_score + '</strong>/5</span><span class="star-meter" style="--score:' + p.overall_score + '" aria-hidden="true">★★★★★</span></div>' +
+      (p.price_eur ? '<span class="review-price">~€' + p.price_eur.toLocaleString('en-US') + '</span>' : '') +
+      '<div class="card-rubric-block">' + rubricBars(p) + '</div>' +
       '</div>' +
       '<div class="card-footer">' +
       buyRow(p) +
@@ -294,10 +296,10 @@
         '<td class="' + (r.winner === 1 ? "compare-winner-cell" : "") + '">' + r.value1 + '</td>' +
         '<td class="' + (r.winner === 2 ? "compare-winner-cell" : "") + '">' + r.value2 + '</td></tr>';
     }).join("");
-    return '<h2>' + strings.specTableH2 + '</h2>' +
+    return '<div class="spec-panel"><div class="spec-head"><h2>' + strings.specTableH2 + '</h2></div>' +
       '<div class="table-scroll"><table class="spec-table compare-spec-table"><thead><tr><th></th><th>' +
       p1.brand + ' ' + p1.model + '</th><th>' + p2.brand + ' ' + p2.model + '</th></tr></thead>' +
-      '<tbody>' + rowsHtml + '</tbody></table></div>';
+      '<tbody>' + rowsHtml + '</tbody></table></div></div>';
   }
 
   function init(){
@@ -441,4 +443,58 @@
   } else {
     init();
   }
+})();
+
+/* Adds facing score bars and per-product strengths, on static pairs and in the tool. */
+(function(){
+  var page = document.querySelector(".compare-page");
+  if (!page) return;
+  var observer = new MutationObserver(enhance);
+  function watch(){ observer.observe(page, { childList:true, subtree:true }); }
+  function el(tag, cls, text){ var n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; }
+  function enhance(){
+    observer.disconnect();
+    var old = page.querySelector(".duel"); if (old) old.remove();
+    var heads = page.querySelector(".compare-heads"), cards = page.querySelectorAll(".compare-head"), table = page.querySelector(".compare-spec-table");
+    if (heads && cards.length === 2 && table) {
+      var duel = el("section", "duel"), bars = el("div", "duel-box"), wins = el("div", "duel-wins");
+      var other = cards[1].querySelectorAll(".rubric-bar-row");
+      var brands = [0, 1].map(function(i){ return cards[i].querySelector(".brand").textContent.trim(); });
+      var names = brands[0] !== brands[1] ? brands : [0, 1].map(function(i){ return cards[i].querySelector("h2").textContent.trim(); });
+      cards[0].querySelectorAll(".rubric-bar-row").forEach(function(row, i){
+        if (!other[i]) return;
+        var line = el("div", "duel-row"), pair = el("div");
+        var values = [row, other[i]].map(function(r){ return r.querySelector(".rubric-bar-pct").textContent.trim(); });
+        values.forEach(function(v, side){
+          var n = parseFloat(v), bar = el("div", "duel-side" + (n >= parseFloat(values[1 - side]) ? " lead" : ""));
+          var track = el("div", "rubric-bar-track"), fill = el("div", "rubric-bar-fill");
+          fill.style.width = (n <= 5 ? n * 20 : n) + "%";
+          track.append(fill);
+          bar.append(el("span", "", names[side]), track, el("b", "", v));
+          pair.append(bar);
+        });
+        line.append(el("strong", "", row.querySelector(".rubric-bar-label").textContent.trim()), pair);
+        bars.append(line);
+      });
+      [1, 2].forEach(function(col){
+        var box = el("div", "duel-box"), list = el("ul");
+        box.append(el("h2", "", cards[col - 1].querySelector("h2").textContent), list);
+        table.querySelectorAll("tbody tr").forEach(function(tr){
+          var cell = tr.cells[col];
+          if (cell.classList.contains("compare-winner-cell")) list.append(el("li", "", tr.cells[0].textContent + ": " + cell.textContent));
+        });
+        if (list.children.length) wins.append(box);
+      });
+      duel.append(bars, wins);
+      heads.after(duel);
+      table.querySelectorAll("tbody tr").forEach(function(tr){ tr.classList.toggle("same", tr.cells[1].textContent === tr.cells[2].textContent); });
+      if (!page.querySelector(".diff-toggle")) {
+        var label = el("label", "diff-toggle"), box = el("input"); box.type = "checkbox";
+        label.append(box, " Show differences only");
+        var head = page.querySelector(".spec-head"); if (head) head.append(label); else table.parentNode.before(label);
+      }
+    }
+    watch();
+  }
+  enhance();
 })();
